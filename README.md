@@ -184,7 +184,7 @@ The phone always opens the connection, so it needs no open port. Pick the route 
 | Same Wi-Fi | Nothing | The phone finds the PC with a UDP broadcast and connects directly. |
 | Port forward | One forwarded port | The phone connects to your public address over TLS, pinned to the PC's certificate. |
 | Tunnel | cloudflared, ngrok or similar | Your PC keeps a tunnel open; the phone reaches it through the tunnel's address. |
-| Your relay | Cloudflare Workers or a VPS | PC and phone both connect out to a relay you deploy. It forwards lines it cannot read. |
+| Your relay | Cloudflare Workers, a VPS or [Floo](relay/README.md#on-floo) | PC and phone both connect out to a relay you deploy. It forwards lines it cannot read. |
 
 Past the two-line handshake every line is encrypted with keys only your PC and phone hold (P-256 and AES-256-GCM), so a tunnel or relay only carries ciphertext. The [remote connection guides](https://droidline.dev/docs/remote/) cover each route step by step.
 
