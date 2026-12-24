@@ -134,4 +134,14 @@ func (c *Client) Call(req map[string]any) (map[string]any, error) {
 	}
 }
 
+// Closed reports whether the connection has ended, so no further call can succeed.
+func (c *Client) Closed() bool {
+	select {
+	case <-c.closed:
+		return true
+	default:
+		return false
+	}
+}
+
 func (c *Client) Close() error { return c.conn.Close() }
