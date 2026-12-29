@@ -6,13 +6,19 @@ version it publishes under "What's Changed" in the GitHub release notes, above t
 Add a `## <version>` section before tagging a release. Write what someone using Droidline notices: what's new, how to
 call it, what it does and doesn't do.
 
-## Unreleased
+## 0.1.14
 
 ### Fixed
 
 - `droidline mcp` reconnects when its connection to the server has closed. Before, if no tool was called within
   30 seconds of startup, or `droidline serve` restarted, every later call failed with "broken pipe" until the MCP
   server was restarted. A command that was already sent is not repeated.
+- `droidline inspect` and `droidline webdriver` had the same problem and reconnect too. A recording in the inspector
+  goes on after `droidline serve` restarts, without the actions made in between.
+- The phone stays connected with the screen off. A sleeping phone used to stop sending its keepalive, so the server
+  dropped it after 75 seconds, and a text message or notification that arrived then could reach the PC late. While it
+  is paired, the app now keeps the phone's processor awake. The screen can stay off. This uses more battery. Leave
+  **Battery optimization** on **Not restricted**, because many phone brands still stop apps in the background.
 
 ## 0.1.13
 

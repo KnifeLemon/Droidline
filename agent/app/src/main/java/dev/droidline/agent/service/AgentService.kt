@@ -1,5 +1,6 @@
 package dev.droidline.agent.service
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,6 +12,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -36,19 +38,26 @@ class AgentService : Service() {
     private lateinit var runner: CommandRunner
     private lateinit var link: LinkManager
     @Volatile private var projectionActive = false
+    private lateinit var awake: PowerManager.WakeLock
 
     override fun onCreate() {
         super.onCreate()
         Agent.init(this)
         createChannels(this)
         goForeground(Agent.status.value)
+        awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "droidline:link")
+            .apply { setReferenceCounted(false) }
         runner = CommandRunner(applicationContext, scope).also { it.start() }
         link = LinkManager(applicationContext, scope) { runner.submit(it) }
         Agent.link = link
         link.start()
         instance = this
         scope.launch {
-            Agent.status.collect { goForeground(it) }
+            Agent.status.collect {
+                goForeground(it)
+                // A server that no longer knows this phone will not take it back, so there is nothing to stay awake for.
+                stayAwake(Agent.isPaired && it.phase != Phase.REJECTED)
+            }
         }
         scope.launch {
             while (isActive) {
@@ -75,7 +84,18 @@ class AgentService : Service() {
         runner.stop()
         if (Build.VERSION.SDK_INT < 30) Projection.release()
         scope.cancel()
+        stayAwake(false)
         super.onDestroy()
+    }
+
+    /**
+     * Keeps the CPU running with the screen off. Asleep, the phone sends no pings, the server drops it after 75 s, and
+     * a new notification may not get out before the phone sleeps again.
+     */
+    @SuppressLint("WakelockTimeout")
+    @Synchronized
+    private fun stayAwake(on: Boolean) {
+        if (on) awake.acquire() else if (awake.isHeld) awake.release()
     }
 
     /** Android 10 requires the mediaProjection type while a projection is held; 9 has no types. */

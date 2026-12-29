@@ -22,7 +22,7 @@ import (
 const elementKey = "element-6066-11e4-a52e-4f735466cecf"
 
 type Bridge struct {
-	cl       *client.Client
+	cl       *client.Reconnecting
 	version  string
 	loopback bool
 
@@ -43,7 +43,7 @@ type session struct {
 	elements map[string]map[string]any
 }
 
-func New(cl *client.Client, version string, loopback bool) *Bridge {
+func New(cl *client.Reconnecting, version string, loopback bool) *Bridge {
 	b := &Bridge{cl: cl, version: version, loopback: loopback, sessions: map[string]*session{}}
 	go b.reap()
 	return b

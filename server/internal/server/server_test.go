@@ -646,7 +646,12 @@ func TestImageAndOCR(t *testing.T) {
 func TestWebDriverBridge(t *testing.T) {
 	r := newRig(t)
 	r.pairByCode()
-	hs := httptest.NewServer(webdriver.New(mustDial(t, r.srv), "test", true).Handler())
+	cl, err := client.DialReconnecting(fmt.Sprintf("127.0.0.1:%d", r.srv.ClientPort), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cl.Close() })
+	hs := httptest.NewServer(webdriver.New(cl, "test", true).Handler())
 	t.Cleanup(hs.Close)
 
 	wd := func(method, path string, body any) (int, map[string]any) {

@@ -94,8 +94,7 @@ func Run(o Options) error {
 	if err != nil {
 		return err
 	}
-	addr := o.Addr
-	cl, err := client.Dial(addr, o.Token)
+	cl, err := client.DialReconnecting(o.Addr, o.Token)
 	if errors.Is(err, client.ErrNotRunning) {
 		st, serr := store.Open(o.Home)
 		if serr != nil {
@@ -107,45 +106,23 @@ func Run(o Options) error {
 		}
 		defer srv.Close()
 		fmt.Fprintln(os.Stderr, "droidline mcp: started an embedded server")
-		addr = fmt.Sprintf("127.0.0.1:%d", srv.ClientPort)
-		cl, err = client.Dial(addr, o.Token)
+		cl, err = client.DialReconnecting(fmt.Sprintf("127.0.0.1:%d", srv.ClientPort), o.Token)
 	}
 	if err != nil {
 		return err
 	}
-	s := &session{cl: cl, addr: addr, token: o.Token, sp: sp, allow: allow, device: o.Device, out: bufio.NewWriter(os.Stdout)}
-	defer func() { s.cl.Close() }()
+	defer cl.Close()
+	s := &session{cl: cl, sp: sp, allow: allow, device: o.Device, out: bufio.NewWriter(os.Stdout)}
 	return s.serve(os.Stdin)
 }
 
 type session struct {
-	clMu   sync.Mutex
-	cl     *client.Client
-	addr   string
-	token  string
+	cl     *client.Reconnecting
 	sp     *spec.Spec
 	allow  map[string]bool
 	device string
 	wmu    sync.Mutex
 	out    *bufio.Writer
-}
-
-// call redials first if the connection has ended: the server closes one that stays silent for 30 s after
-// connecting, and it may have restarted. A request already sent is not repeated, because it may have acted.
-func (s *session) call(req map[string]any) (map[string]any, error) {
-	s.clMu.Lock()
-	if s.cl.Closed() {
-		cl, err := client.Dial(s.addr, s.token)
-		if err != nil {
-			s.clMu.Unlock()
-			return nil, err
-		}
-		s.cl.Close()
-		s.cl = cl
-	}
-	cl := s.cl
-	s.clMu.Unlock()
-	return cl.Call(req)
 }
 
 func (s *session) serve(in io.Reader) error {
@@ -360,7 +337,7 @@ func (s *session) callTool(name string, args map[string]any) map[string]any {
 	if _, set := req["device"]; !set && s.device != "" {
 		req["device"] = s.device
 	}
-	res, err := s.call(req)
+	res, err := s.cl.Call(req)
 	if err != nil {
 		return textResult(err.Error(), true)
 	}
@@ -475,7 +452,7 @@ func (s *session) readResource(id json.RawMessage, uri string) {
 		s.reply(id, nil, &rpcErr{-32002, "resource not found: " + uri})
 		return
 	}
-	res, err := s.call(req)
+	res, err := s.cl.Call(req)
 	if err != nil {
 		s.reply(id, nil, &rpcErr{-32603, err.Error()})
 		return

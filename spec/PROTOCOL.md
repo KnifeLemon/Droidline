@@ -251,7 +251,7 @@ Phone to server:
 
 ### 4.9 Keepalive
 
-The phone sends `{"event":"ping","t":1791360000000}` every 25 seconds (`welcome.ping` can change it) and the server answers `{"event":"pong","t":…,"ack":n}`. Either side closes a link that has been silent for three intervals. The phone reconnects with backoff 1, 2, 4, 8, 16, 30, 30… seconds, and immediately when the OS reports a new network.
+The phone sends `{"event":"ping","t":1791360000000}` every 25 seconds (`welcome.ping` can change it) and the server answers `{"event":"pong","t":…,"ack":n}`. Either side closes a link that has been silent for three intervals. The phone reconnects with backoff 1, 2, 4, 8, 16, 30, 30… seconds, and immediately when the OS reports a new network. The timer behind the pings stops while the phone's processor sleeps, so the app holds a partial wake lock for as long as it is paired.
 
 ### 4.10 Phone-side batch
 

@@ -17,7 +17,7 @@ import (
 var web embed.FS
 
 type Inspector struct {
-	cl       *client.Client
+	cl       *client.Reconnecting
 	loopback bool
 
 	mu       sync.Mutex
@@ -38,7 +38,7 @@ type recording struct {
 	Steps []Step `json:"steps"`
 }
 
-func New(cl *client.Client, loopback bool) *Inspector {
+func New(cl *client.Reconnecting, loopback bool) *Inspector {
 	return &Inspector{cl: cl, loopback: loopback, snaps: map[int]*snapshot{}, records: map[string]*recording{}, watchers: map[chan string]struct{}{}}
 }
 

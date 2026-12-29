@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/KnifeLemon/Droidline/server/internal/client"
 	"github.com/KnifeLemon/Droidline/server/internal/hub"
 	"github.com/KnifeLemon/Droidline/server/internal/inspect"
 	"github.com/KnifeLemon/Droidline/server/internal/mcp"
@@ -37,7 +38,7 @@ func cmdWebDriver(g globals, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return usageErr{err.Error()}
 	}
-	cl, err := dial(g)
+	cl, err := client.DialReconnecting(g.addr, g.token)
 	if err != nil {
 		return err
 	}
@@ -64,19 +65,13 @@ func cmdInspect(g globals, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return usageErr{err.Error()}
 	}
-	cl, err := dial(g)
+	cl, err := client.DialReconnecting(g.addr, g.token)
 	if err != nil {
 		return err
 	}
 	defer cl.Close()
-	events, err := dial(g)
+	events, err := client.Follow(g.addr, g.token, "action")
 	if err != nil {
-		return err
-	}
-	defer events.Close()
-	if res, err := events.Call(map[string]any{"cmd": "subscribe", "events": []any{"action"}}); err != nil {
-		return err
-	} else if err := failure(res); err != nil {
 		return err
 	}
 	ln, err := net.Listen("tcp", *listen)
@@ -87,7 +82,7 @@ func cmdInspect(g globals, args []string) error {
 	ip := net.ParseIP(host)
 	loopback := ip != nil && ip.IsLoopback()
 	in := inspect.New(cl, loopback)
-	go in.Listen(events.Events)
+	go in.Listen(events)
 	fmt.Fprintf(os.Stderr, "Inspector on http://%s\nOpen it in a browser. Stop with Ctrl+C.\n", ln.Addr())
 	if !loopback {
 		fmt.Fprintln(os.Stderr, "Warning: anyone who can reach this address can see and control your phones.")
