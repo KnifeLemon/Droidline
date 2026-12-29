@@ -6,6 +6,14 @@ version it publishes under "What's Changed" in the GitHub release notes, above t
 Add a `## <version>` section before tagging a release. Write what someone using Droidline notices: what's new, how to
 call it, what it does and doesn't do.
 
+## Unreleased
+
+### Fixed
+
+- `droidline mcp` reconnects when its connection to the server has closed. Before, if no tool was called within
+  30 seconds of startup, or `droidline serve` restarted, every later call failed with "broken pipe" until the MCP
+  server was restarted. A command that was already sent is not repeated.
+
 ## 0.1.13
 
 ### New, all optional

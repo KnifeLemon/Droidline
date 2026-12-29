@@ -1,8 +1,13 @@
 package mcp
 
 import (
+	"bufio"
+	"encoding/json"
+	"net"
 	"testing"
+	"time"
 
+	"github.com/KnifeLemon/Droidline/server/internal/client"
 	"github.com/KnifeLemon/Droidline/spec"
 )
 
@@ -143,5 +148,90 @@ func TestBatchStepsMustBeAllowed(t *testing.T) {
 	s = &session{sp: sp, allow: allow}
 	if res := s.callTool("batch", map[string]any{"steps": []any{[]any{"sms"}}}); res["isError"] != true {
 		t.Fatalf("default set let sms run inside batch: %v", res)
+	}
+}
+
+// dialFake returns a session connected to a server that runs serve on each connection, numbered from 0.
+func dialFake(t *testing.T, serve func(n int, c net.Conn)) *session {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for n := 0; ; n++ {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				serve(n, c)
+			}()
+		}
+	}()
+	cl, err := client.Dial(ln.Addr().String(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := spec.MustLoad()
+	allow, _ := allowed(sp, Options{})
+	s := &session{cl: cl, addr: ln.Addr().String(), sp: sp, allow: allow}
+	t.Cleanup(func() { s.cl.Close() })
+	return s
+}
+
+func answerAll(c net.Conn) {
+	for in := bufio.NewScanner(c); in.Scan(); {
+		var req map[string]any
+		json.Unmarshal(in.Bytes(), &req)
+		b, _ := json.Marshal(map[string]any{"id": req["id"], "ok": true, "value": []any{}})
+		c.Write(append(b, '\n'))
+	}
+}
+
+func waitClosed(t *testing.T, cl *client.Client) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); !cl.Closed(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the connection did not close")
+		}
+	}
+}
+
+func TestCallRedialsAClosedConnection(t *testing.T) {
+	s := dialFake(t, func(n int, c net.Conn) {
+		if n > 0 {
+			answerAll(c)
+		}
+	})
+	waitClosed(t, s.cl)
+	for range 2 {
+		if res := s.callTool("devices", map[string]any{}); res["isError"] == true {
+			t.Fatalf("call failed: %v", res)
+		}
+	}
+}
+
+func TestSentRequestIsNotRepeated(t *testing.T) {
+	lines := make(chan string, 4)
+	s := dialFake(t, func(n int, c net.Conn) {
+		if n == 0 {
+			line, _ := bufio.NewReader(c).ReadString('\n')
+			lines <- line
+			return
+		}
+		answerAll(c)
+	})
+	first := s.cl
+	if res := s.callTool("tap", map[string]any{"x": 1.0, "y": 1.0}); res["isError"] != true {
+		t.Fatalf("want an error for the lost request, got %v", res)
+	}
+	if len(lines) != 1 || s.cl != first {
+		t.Fatal("the request was sent again")
+	}
+	if res := s.callTool("devices", map[string]any{}); res["isError"] == true {
+		t.Fatalf("the next call failed: %v", res)
 	}
 }
